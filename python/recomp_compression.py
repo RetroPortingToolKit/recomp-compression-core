@@ -3,7 +3,7 @@ import ctypes as ct
 import sys
 from pathlib import Path
 
-YAZ0, MIO0, YAY0, LZ10, LZ11, VPK0, KOSINSKI, SAXMAN, TOKEN_LZSS, GAM, ENIGMA, NEMESIS = range(1, 13)
+YAZ0, MIO0, YAY0, LZ10, LZ11, VPK0, KOSINSKI, SAXMAN, TOKEN_LZSS, GAM, ENIGMA, NEMESIS, FLAGGED_LZ = range(1, 14)
 _LIB = {"win32": "recomp_compression_core.dll",
         "darwin": "librecomp_compression_core.dylib"}.get(sys.platform, "librecomp_compression_core.so")
 _lib = ct.CDLL(str(globals().get("_native_dir", Path(__file__).resolve().parent) / _LIB))
@@ -48,7 +48,7 @@ def decode_gam(data, limit):
 def decode(fmt, data, limit, *, expected=None, allow_empty=False,
            clip_last_match=False, validate=False, saxman_full_window=False):
     """Return (bytes, consumed), or (decoded size, consumed) for validation."""
-    if fmt not in range(1, 13) or not 0 <= limit <= _max:
+    if fmt not in range(1, 14) or not 0 <= limit <= _max:
         raise ValueError("Invalid format or output bound")
     if expected is not None and not 0 <= expected < _max:
         raise ValueError("Invalid expected size")

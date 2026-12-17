@@ -61,6 +61,15 @@ pub(super) fn unpack(
             nemesis(&mut src, &mut out)?;
             None
         }
+        Format::FlaggedLz => {
+            let size = opts.expected.ok_or(Error::Argument)?;
+            if size == 0 || size > opts.limit {
+                return Err(Error::Size);
+            }
+            out.size = size;
+            flagged_lz(&mut src, &mut out)?;
+            None
+        }
         Format::Gam => Some(gam(&mut src, &mut out)?),
         _ => return Err(Error::Argument),
     };
@@ -179,6 +188,34 @@ fn token_lzss(src: &mut Reader, out: &mut Output) -> Result<()> {
             out.repeat(pair >> bits, len)?;
         }
         flags >>= 1;
+    }
+    Ok(())
+}
+
+// The archive supplies the exact output extent. A set bit selects a
+// backward reference. The first byte packs the high distance and length.
+fn flagged_lz(src: &mut Reader, out: &mut Output) -> Result<()> {
+    while out.count < out.size {
+        let flags = u16::from_le_bytes(src.take()?);
+        for bit in 0..16 {
+            if out.count == out.size {
+                break;
+            }
+            if flags & (1 << bit) == 0 {
+                out.put(src.byte()?)?;
+            } else {
+                let [hi, lo] = src.take()?;
+                let distance = ((hi as usize & 0xf0) << 4) | lo as usize;
+                let length = (hi as usize & 15) + 1;
+                if length < 2 {
+                    return Err(Error::Header);
+                }
+                out.repeat(distance, length)?;
+            }
+        }
+    }
+    if src.pos != src.data.len() {
+        return Err(Error::Size);
     }
     Ok(())
 }

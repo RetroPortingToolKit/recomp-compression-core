@@ -85,6 +85,7 @@ unsafe fn decode_buffer(
         10 => Format::Gam,
         11 => Format::Enigma,
         12 => Format::Nemesis,
+        13 => Format::FlaggedLz,
         _ => return Error::Argument as u32,
     };
     let byte_flags = flags & 8 != 0;

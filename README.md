@@ -15,9 +15,10 @@ Bounded whole-buffer decompression for Rust, C, C++ and Python callers. The crat
 | Token LZSS | Parameter and big-endian 24-bit token count minus one | LSB-first literal flags and variable-width big-endian matches |
 | GAM | GAM followed by NUL and a packed size | Complete last token. Use rcc_decode_gam_v1 to retrieve the original size and final descriptor state. |
 | Enigma | Width, attribute mask and two words | Big-endian tile words. The caller adds its tile base. |
+| Flagged LZ | Exact decoded size supplied by caller | 16-bit little-endian flags, 12-bit distances and 4-bit lengths. No trailing data. |
 | Nemesis | Big-endian tile count and XOR flag | Packed nibbles with optional row XOR. Stop at the last complete tile. |
 
-For these six formats the returned size and expected length refer to the bytes actually produced. Clipping is unsupported. The limit always bounds the full output.
+For Kosinski, Saxman, Token LZSS, GAM, Enigma, Flagged LZ and Nemesis, the returned size and expected length refer to the bytes actually produced. These formats reject clipping. The limit always bounds the full output.
 
 ## Developer build
 

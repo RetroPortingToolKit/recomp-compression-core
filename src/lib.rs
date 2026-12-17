@@ -18,6 +18,7 @@ pub enum Format {
     Gam = 10,
     Enigma = 11,
     Nemesis = 12,
+    FlaggedLz = 13,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,7 +152,10 @@ fn walk(
     bytes: Option<&mut Vec<u8>>,
 ) -> Result<Info> {
     use Format::*;
-    if matches!(f, Kosinski | Saxman | TokenLzss | Gam | Enigma | Nemesis) {
+    if matches!(
+        f,
+        Kosinski | Saxman | TokenLzss | Gam | Enigma | Nemesis | FlaggedLz
+    ) {
         return streams::unpack(f, data, opts, alternate_layout, bytes);
     }
     let mut src = Reader { data, pos: 0 };
@@ -198,7 +202,7 @@ fn walk(
         buf.try_reserve_exact(size).map_err(|_| Error::Allocation)?
     }
     let consumed = match f {
-        Kosinski | Saxman | TokenLzss | Gam | Enigma | Nemesis => unreachable!(),
+        Kosinski | Saxman | TokenLzss | Gam | Enigma | Nemesis | FlaggedLz => unreachable!(),
         Vpk0 => vpk::unpack(&mut src, &mut out)?,
         Mio0 | Yay0 => split(f, &mut src, &mut out, alternate_layout)?,
         Yaz0 | Lz10 | Lz11 => {

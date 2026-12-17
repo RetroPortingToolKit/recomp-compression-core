@@ -6,7 +6,7 @@
 extern "C" {
 #endif
 enum rcc_format { RCC_YAZ0=1, RCC_MIO0, RCC_YAY0, RCC_LZ10, RCC_LZ11, RCC_VPK0,
-                  RCC_KOSINSKI, RCC_SAXMAN, RCC_TOKEN_LZSS, RCC_GAM, RCC_ENIGMA, RCC_NEMESIS };
+                  RCC_KOSINSKI, RCC_SAXMAN, RCC_TOKEN_LZSS, RCC_GAM, RCC_ENIGMA, RCC_NEMESIS, RCC_FLAGGED_LZ };
 enum rcc_flags { RCC_VALIDATE=1, RCC_ALLOW_EMPTY=2, RCC_CLIP_LAST_MATCH=4,
                  /* MIO0 only: byte flags end at the first link offset. */
                  RCC_MIO0_BYTE_FLAGS=8,
