@@ -13,6 +13,10 @@ Bounded whole-buffer decompression for Rust, C, C++ and Python callers. The crat
 
 ## Developer build
 
+Android CMake builds with `RECOMP_COMPRESSION_BUILD_STATIC=ON` produce only
+the target archive. Install the Rust standard library for the requested
+Android ABI on the build host before configuring the consumer.
+
 For a PyInstaller worker, run `python tools/freeze_python.py --work-dir BUILD/compression --`
 followed by the normal PyInstaller arguments and entry script. This stages
 the host decoder, Python binding and MIT license together in both one-file
