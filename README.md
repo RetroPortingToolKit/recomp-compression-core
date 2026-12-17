@@ -10,8 +10,19 @@ Bounded whole-buffer decompression for Rust, C, C++ and Python callers. The crat
 | LZ10 | 0x10, little-endian 24-bit size | Standard BIOS buffer form |
 | LZ11 | 0x11, little-endian 24-bit size | Also accepts extended 32-bit size after a zero size field |
 | VPK0 | vpk0, big-endian size, method 0 or 1 | Rounds the bit cursor up to a byte |
+| Kosinski | Little-endian 16-bit descriptors | Eager descriptor refill and explicit end marker |
+| Saxman | Raw, compressed extent supplied by caller | Zero-filled history and size-terminated pairs. Exclude a final unused byte when required by the loader. |
+| Token LZSS | Parameter and big-endian 24-bit token count minus one | LSB-first literal flags and variable-width big-endian matches |
+| GAM | GAM followed by NUL and a packed size | Complete last token. Use rcc_decode_gam_v1 to retrieve the original size and final descriptor state. |
+
+For these four formats the returned size and expected length refer to the bytes actually produced. Clipping is unsupported. The limit always bounds the full output.
 
 ## Developer build
+
+For source-only Python tools, add the pinned core's `tools` directory to the
+import path and call `build_decoder.load_host(build_directory)` once. This
+builds for the developer's host even when the game targets another platform.
+Use the staged binding below for packaged workers.
 
 Android CMake builds with `RECOMP_COMPRESSION_BUILD_STATIC=ON` produce only
 the target archive. Install the Rust standard library for the requested

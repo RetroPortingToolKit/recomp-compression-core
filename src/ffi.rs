@@ -20,6 +20,58 @@ pub unsafe extern "C" fn rcc_decode_v1(
     flags: u32,
     result: *mut Buffer,
 ) -> u32 {
+    unsafe {
+        decode_buffer(
+            format,
+            input,
+            len,
+            limit,
+            expected,
+            flags,
+            result,
+            ptr::null_mut(),
+        )
+    }
+}
+
+/// # Safety
+/// Same buffers as rcc_decode_v1. State must point to independent writable storage.
+#[no_mangle]
+pub unsafe extern "C" fn rcc_decode_gam_v1(
+    input: *const u8,
+    len: usize,
+    limit: usize,
+    result: *mut Buffer,
+    state: *mut super::GamState,
+) -> u32 {
+    if state.is_null() {
+        return Error::Argument as u32;
+    }
+    unsafe {
+        decode_buffer(
+            Format::Gam as u32,
+            input,
+            len,
+            limit,
+            usize::MAX,
+            0,
+            result,
+            state,
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn decode_buffer(
+    format: u32,
+    input: *const u8,
+    len: usize,
+    limit: usize,
+    expected: usize,
+    flags: u32,
+    result: *mut Buffer,
+    gam: *mut super::GamState,
+) -> u32 {
     let format = match format {
         1 => Format::Yaz0,
         2 => Format::Mio0,
@@ -27,13 +79,18 @@ pub unsafe extern "C" fn rcc_decode_v1(
         4 => Format::Lz10,
         5 => Format::Lz11,
         6 => Format::Vpk0,
+        7 => Format::Kosinski,
+        8 => Format::Saxman,
+        9 => Format::TokenLzss,
+        10 => Format::Gam,
         _ => return Error::Argument as u32,
     };
     let byte_flags = flags & 8 != 0;
     if input.is_null()
         || result.is_null()
         || len > isize::MAX as usize
-        || flags & !15 != 0
+        || flags & !31 != 0
+        || (flags & 16 != 0 && format != Format::Saxman)
         || (byte_flags && format != Format::Mio0)
     {
         return Error::Argument as u32;
@@ -51,7 +108,7 @@ pub unsafe extern "C" fn rcc_decode_v1(
         format,
         data,
         opts,
-        byte_flags,
+        byte_flags || flags & 16 != 0,
         if validate { None } else { Some(&mut bytes) },
     ) {
         Err(e) => e as u32,
@@ -62,6 +119,11 @@ pub unsafe extern "C" fn rcc_decode_v1(
                 Box::into_raw(bytes.into_boxed_slice()) as *mut u8
             };
             unsafe {
+                if let Some(state) = info.gam {
+                    if !gam.is_null() {
+                        gam.write(state);
+                    }
+                }
                 result.write(Buffer {
                     data,
                     size: info.declared,

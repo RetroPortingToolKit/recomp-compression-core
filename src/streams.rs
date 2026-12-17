@@ -1,0 +1,207 @@
+//! Streams whose decoded extent is known only after walking their tokens.
+use super::{Error, Format, Info, Options, Output, Reader, Result};
+
+impl Output<'_> {
+    // Grow only when a complete token fits. Validation walks the same bounds.
+    fn room(&mut self, n: usize) -> Result<()> {
+        if n > self.size - self.count {
+            return Err(Error::Overrun);
+        }
+        if let Some(buf) = self.bytes.as_mut() {
+            buf.try_reserve(n).map_err(|_| Error::Allocation)?;
+        }
+        Ok(())
+    }
+    fn put(&mut self, value: u8) -> Result<()> {
+        self.room(1)?;
+        self.literal(value);
+        Ok(())
+    }
+    fn repeat(&mut self, distance: usize, n: usize) -> Result<()> {
+        self.room(n)?;
+        self.copy(distance, n)
+    }
+}
+
+pub(super) fn unpack(
+    format: Format,
+    data: &[u8],
+    opts: Options,
+    full_window: bool,
+    bytes: Option<&mut Vec<u8>>,
+) -> Result<Info> {
+    if opts.clip_last_match {
+        return Err(Error::Argument);
+    }
+    let mut src = Reader { data, pos: 0 };
+    let mut out = Output {
+        bytes,
+        count: 0,
+        size: opts.limit,
+        clip: false,
+    };
+    let gam = match format {
+        Format::Kosinski => {
+            kosinski(&mut src, &mut out)?;
+            None
+        }
+        Format::Saxman => {
+            saxman(&mut src, &mut out, full_window)?;
+            None
+        }
+        Format::TokenLzss => {
+            token_lzss(&mut src, &mut out)?;
+            None
+        }
+        Format::Gam => Some(gam(&mut src, &mut out)?),
+        _ => return Err(Error::Argument),
+    };
+    if (out.count == 0 && !opts.allow_empty) || opts.expected.is_some_and(|n| n != out.count) {
+        return Err(Error::Size);
+    }
+    Ok(Info {
+        declared: out.count,
+        consumed: src.pos,
+        gam,
+    })
+}
+
+fn kosinski(src: &mut Reader, out: &mut Output) -> Result<()> {
+    // The loader prefetches the next descriptor immediately on bit 16,
+    // before the payload of the command that just consumed that bit.
+    let mut flags = u16::from_le_bytes(src.take()?);
+    let mut left = 16;
+    let mut bit = |r: &mut Reader| -> Result<usize> {
+        let v = flags & 1;
+        flags >>= 1;
+        left -= 1;
+        if left == 0 {
+            flags = u16::from_le_bytes(r.take()?);
+            left = 16;
+        }
+        Ok(v as usize)
+    };
+    loop {
+        if bit(src)? != 0 {
+            out.put(src.byte()?)?;
+            continue;
+        }
+        if bit(src)? == 0 {
+            let len = 2 + 2 * bit(src)? + bit(src)?;
+            out.repeat(256 - src.byte()? as usize, len)?;
+        } else {
+            let [lo, hi] = src.take()?;
+            let distance = 8192 - (((hi as usize & 248) << 5) | lo as usize);
+            let len = match hi & 7 {
+                0 => match src.byte()? {
+                    0 => return Ok(()),
+                    1 => continue,
+                    n => 1 + n as usize,
+                },
+                n => 2 + n as usize,
+            };
+            out.repeat(distance, len)?;
+        }
+    }
+}
+
+fn saxman(src: &mut Reader, out: &mut Output, full_window: bool) -> Result<()> {
+    while src.pos < src.data.len() {
+        let flags = src.byte()?;
+        for i in 0..8 {
+            if src.pos == src.data.len() {
+                return Ok(());
+            }
+            let a = src.byte()?;
+            if flags & (1 << i) != 0 {
+                out.put(a)?;
+                continue;
+            }
+            // The size-delimited reader stops even in the middle of a pair.
+            if src.pos == src.data.len() {
+                return Ok(());
+            }
+            let b = src.byte()? as usize;
+            let offset = (a as usize | ((b & 240) << 4)) + 0x12;
+            let mut distance = out.count.wrapping_sub(offset) & 4095;
+            if distance == 0 {
+                if !full_window {
+                    return Err(Error::Distance);
+                }
+                distance = 4096;
+            }
+            let n = (b & 15) + 3;
+            out.room(n)?;
+            let zeros = distance.saturating_sub(out.count).min(n);
+            for _ in 0..zeros {
+                out.literal(0);
+            }
+            if n > zeros {
+                out.copy(distance, n - zeros)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn token_lzss(src: &mut Reader, out: &mut Output) -> Result<()> {
+    let header = src.be32()?;
+    let param = header >> 24;
+    if param >= 32 {
+        return Err(Error::Header);
+    }
+    let tokens = (header & 0xffffff) + 1;
+    if tokens > out.size {
+        return Err(Error::Size);
+    }
+    let bits = 7 - (param & 7);
+    let mask = (1 << bits) - 1;
+    let threshold = if mask >= 31 { 19 } else { mask / 2 };
+    let mut flags = 0;
+    for i in 0..tokens {
+        if i % 8 == 0 {
+            flags = src.byte()?;
+        }
+        if flags & 1 != 0 {
+            out.put(src.byte()?)?;
+        } else {
+            let pair = u16::from_be_bytes(src.take()?) as usize;
+            let code = pair & mask;
+            let len = 3 + code.min(threshold) + (code.saturating_sub(threshold) << (param >> 3));
+            out.repeat(pair >> bits, len)?;
+        }
+        flags >>= 1;
+    }
+    Ok(())
+}
+
+fn gam(src: &mut Reader, out: &mut Output) -> Result<super::GamState> {
+    if &src.take::<4>()? != b"GAM\0" {
+        return Err(Error::Header);
+    }
+    let [a, b, c, d] = src.take()?;
+    // Both middle contributions occupy bits 8..15 in this format.
+    let size = u32::from_le_bytes([a, b | d, c, 0]);
+    if size == 0 || size as usize > out.size {
+        return Err(Error::Size);
+    }
+    let mut flags = u16::from_le_bytes(src.take()?);
+    let mut bit = 0;
+    while out.count < size as usize {
+        if flags & (1 << bit) == 0 {
+            out.put(src.byte()?)?;
+        } else {
+            let [distance, length] = src.take()?;
+            out.repeat(distance as usize, length as usize)?;
+        }
+        bit += 1;
+        if bit == 16 {
+            flags = u16::from_le_bytes(src.take()?);
+            bit = 0;
+        }
+    }
+    Ok(super::GamState {
+        size,
+        flags: flags as u32 | bit << 16,
+    })
+}

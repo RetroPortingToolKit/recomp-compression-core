@@ -45,7 +45,7 @@ if(ANDROID AND RECOMP_COMPRESSION_BUILD_STATIC)
     COMMAND "${_cargo}" rustc --release --locked --lib --crate-type staticlib
             --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
             --target-dir "${_cargo_dir}" --target "${_rust_target}"
-    DEPENDS Cargo.toml Cargo.lock src/lib.rs src/vpk.rs src/ffi.rs VERBATIM)
+    DEPENDS Cargo.toml Cargo.lock src/lib.rs src/vpk.rs src/streams.rs src/ffi.rs VERBATIM)
   add_custom_target(recomp_compression_build DEPENDS "${_archive}")
   add_library(recomp-compression::static STATIC IMPORTED GLOBAL)
   set_target_properties(recomp-compression::static PROPERTIES
@@ -64,7 +64,7 @@ endif()
 add_custom_command(OUTPUT ${_outputs}
   COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/build_decoder.py"
           --target-dir "${CMAKE_CURRENT_BINARY_DIR}/cargo" --native-dir "${_out}" ${_args}
-  DEPENDS Cargo.toml Cargo.lock src/lib.rs src/vpk.rs src/ffi.rs
+  DEPENDS Cargo.toml Cargo.lock src/lib.rs src/vpk.rs src/streams.rs src/ffi.rs
           tools/build_decoder.py tools/stage_python.py
   VERBATIM)
 add_custom_target(recomp_compression_build DEPENDS ${_outputs})

@@ -1,5 +1,6 @@
 //! Whole-buffer decoders. Offsets in the result are relative to the input slice.
 mod ffi;
+mod streams;
 mod vpk;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -11,6 +12,10 @@ pub enum Format {
     Lz10 = 4,
     Lz11 = 5,
     Vpk0 = 6,
+    Kosinski = 7,
+    Saxman = 8,
+    TokenLzss = 9,
+    Gam = 10,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,16 +51,28 @@ impl Options {
     }
 }
 
+/// The GAM reader's size field and final descriptor (bits 16..20 hold the cursor).
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct GamState {
+    pub size: u32,
+    pub flags: u32,
+}
+
 #[derive(Debug)]
 pub struct Decoded {
     pub bytes: Vec<u8>,
     pub consumed: usize,
+    /// Actual output length, including complete final tokens.
     pub declared: usize,
+    pub gam: Option<GamState>,
 }
 #[derive(Debug, Clone, Copy)]
 pub struct Info {
     pub consumed: usize,
+    /// Actual output length, including complete final tokens.
     pub declared: usize,
+    pub gam: Option<GamState>,
 }
 
 pub fn decode(format: Format, input: &[u8], options: Options) -> Result<Decoded> {
@@ -65,6 +82,7 @@ pub fn decode(format: Format, input: &[u8], options: Options) -> Result<Decoded>
         bytes,
         consumed: info.consumed,
         declared: info.declared,
+        gam: info.gam,
     })
 }
 /// Parse the entire stream without allocating a decoded buffer.
@@ -127,10 +145,13 @@ fn walk(
     f: Format,
     data: &[u8],
     opts: Options,
-    byte_flags: bool,
+    alternate_layout: bool,
     bytes: Option<&mut Vec<u8>>,
 ) -> Result<Info> {
     use Format::*;
+    if matches!(f, Kosinski | Saxman | TokenLzss | Gam) {
+        return streams::unpack(f, data, opts, alternate_layout, bytes);
+    }
     let mut src = Reader { data, pos: 0 };
     let header = src.take::<4>()?;
     let size = match f {
@@ -175,8 +196,9 @@ fn walk(
         buf.try_reserve_exact(size).map_err(|_| Error::Allocation)?
     }
     let consumed = match f {
+        Kosinski | Saxman | TokenLzss | Gam => unreachable!(),
         Vpk0 => vpk::unpack(&mut src, &mut out)?,
-        Mio0 | Yay0 => split(f, &mut src, &mut out, byte_flags)?,
+        Mio0 | Yay0 => split(f, &mut src, &mut out, alternate_layout)?,
         Yaz0 | Lz10 | Lz11 => {
             if f == Yaz0 {
                 src.take::<8>()?;
@@ -215,6 +237,7 @@ fn walk(
     };
     Ok(Info {
         declared: size,
+        gam: None,
         consumed,
     })
 }

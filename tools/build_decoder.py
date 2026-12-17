@@ -1,5 +1,7 @@
 """Developer build of the pinned library. Nothing here is shipped to players."""
 import argparse
+from functools import lru_cache
+import importlib.util
 import os
 from pathlib import Path
 import shutil
@@ -19,6 +21,19 @@ def compile_library(target_dir, triple):
                "--target-dir", str(target_dir), "--target", triple]
     subprocess.run(command, cwd=ROOT, check=True)
     return target_dir / triple / "release"
+
+
+@lru_cache(maxsize=None)
+def load_host(build_dir):
+    """Load this checkout's binding in a developer tool, never in a player."""
+    host = next(line.split()[1] for line in subprocess.check_output(
+        ["rustc", "-vV"], cwd=ROOT, text=True).splitlines() if line.startswith("host:"))
+    native = compile_library(Path(build_dir).resolve(), host)
+    spec = importlib.util.spec_from_file_location("recomp_compression", ROOT / "python/recomp_compression.py")
+    module = importlib.util.module_from_spec(spec)
+    module._native_dir = native
+    spec.loader.exec_module(module)
+    return module
 
 
 def main():
