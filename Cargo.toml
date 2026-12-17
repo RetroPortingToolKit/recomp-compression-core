@@ -1,0 +1,12 @@
+[package]
+name = "recomp-compression-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Bounded whole-buffer decoders for native recompiler tools and runtimes"
+
+[lib]
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[profile.release]
+opt-level = 3
