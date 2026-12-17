@@ -8,6 +8,10 @@ import sys
 
 from stage_python import ROOT, stage
 
+HOST_LIBRARY = {"win32": "recomp_compression_core.dll",
+                "darwin": "librecomp_compression_core.dylib"}.get(
+                    sys.platform, "librecomp_compression_core.so")
+
 
 def compile_library(target_dir, triple):
     command = ["cargo", "build", "--release", "--locked", "--lib",
@@ -40,8 +44,7 @@ def main():
         triples = [("aarch64" if arch == "arm64" else arch) + "-apple-darwin"
                    for arch in args.apple_arch]
     outputs = [compile_library(target_dir, t) for t in triples]
-    name = {"win32": "recomp_compression_core.dll",
-            "darwin": "librecomp_compression_core.dylib"}.get(sys.platform, "librecomp_compression_core.so")
+    name = HOST_LIBRARY
     if args.python_dir:
         stage(outputs[0] / name, args.python_dir)
     if args.native_dir:

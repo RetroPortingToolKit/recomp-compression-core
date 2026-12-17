@@ -13,6 +13,12 @@ Bounded whole-buffer decompression for Rust, C, C++ and Python callers. The crat
 
 ## Developer build
 
+For a PyInstaller worker, run `python tools/freeze_python.py --work-dir BUILD/compression --`
+followed by the normal PyInstaller arguments and entry script. This stages
+the host decoder, Python binding and MIT license together in both one-file
+and one-directory builds. For direct source use, put the resulting
+`BUILD/compression/python` on `PYTHONPATH`.
+
 Run `cargo build --release --locked`. The crate produces a Rust library, static library and shared library. For an explicit target, use the corresponding `target/<triple>/release` directory. Use the C header in `include` with that target's import or static library. With dynamic linking, stage the matching shared library with the executable and configure the loader path for the platform.
 
 For Python tools, run `python tools/stage_python.py <compiled-library> <tools-directory>` during packaging. This stages the binding, the target library and the license together. Python loads the sibling file by absolute path. Players need no compiler or package installer.
