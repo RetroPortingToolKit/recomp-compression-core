@@ -26,6 +26,11 @@ packaging. CMake builds the library in Release mode using Cargo. Build on
 the target platform. MinGW needs the x86_64-pc-windows-gnu Rust target.
 For a universal macOS library install both Apple targets before configuring.
 
+For a self-contained executable, set `RECOMP_COMPRESSION_BUILD_STATIC` to
+`ON` before `add_subdirectory` and link `recomp-compression::static`.
+Include the MIT license with the executable. The build stages both library
+forms for developers, but a static consumer ships without a decoder DLL.
+
 For Python preparation tools run
 `python tools/build_decoder.py --target-dir BUILD/cargo --python-dir BUILD/decoder`.
 Put the resulting directory on the tool's import path. Copy its contents to

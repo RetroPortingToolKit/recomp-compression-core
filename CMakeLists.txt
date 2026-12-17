@@ -23,6 +23,13 @@ elseif(APPLE)
   endforeach()
 endif()
 
+option(RECOMP_COMPRESSION_BUILD_STATIC "Expose the native static library" OFF)
+if(RECOMP_COMPRESSION_BUILD_STATIC)
+  set(_archive "${_out}/${CMAKE_STATIC_LIBRARY_PREFIX}recomp_compression_core${CMAKE_STATIC_LIBRARY_SUFFIX}")
+  list(APPEND _args --static)
+  list(APPEND _outputs "${_archive}")
+endif()
+
 add_custom_command(OUTPUT ${_outputs}
   COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/build_decoder.py"
           --target-dir "${CMAKE_CURRENT_BINARY_DIR}/cargo" --native-dir "${_out}" ${_args}
@@ -40,3 +47,21 @@ elseif(NOT APPLE)
   set_property(TARGET recomp-compression::core PROPERTY IMPORTED_NO_SONAME TRUE)
 endif()
 add_dependencies(recomp-compression::core recomp_compression_build)
+
+if(RECOMP_COMPRESSION_BUILD_STATIC)
+  add_library(recomp-compression::static STATIC IMPORTED GLOBAL)
+  set_target_properties(recomp-compression::static PROPERTIES
+    IMPORTED_LOCATION "${_archive}"
+    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  add_dependencies(recomp-compression::static recomp_compression_build)
+  if(WIN32)
+    target_link_libraries(recomp-compression::static INTERFACE
+      kernel32 ntdll userenv ws2_32 dbghelp synchronization)
+  else()
+    find_package(Threads REQUIRED)
+    target_link_libraries(recomp-compression::static INTERFACE Threads::Threads ${CMAKE_DL_LIBS} m)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      target_link_libraries(recomp-compression::static INTERFACE rt util)
+    endif()
+  endif()
+endif()

@@ -22,9 +22,12 @@ def main():
     parser.add_argument("--target-dir", type=Path, required=True)
     parser.add_argument("--python-dir", type=Path)
     parser.add_argument("--native-dir", type=Path)
+    parser.add_argument("--static", action="store_true", help="Also stage the native static archive")
     parser.add_argument("--mingw", action="store_true")
     parser.add_argument("--apple-arch", action="append")
     args = parser.parse_args()
+    if args.static and not args.native_dir:
+        parser.error("--static requires --native-dir")
     if not (args.python_dir or args.native_dir):
         parser.error("Choose a Python or native staging directory")
     target_dir = args.target_dir.resolve()
@@ -43,13 +46,18 @@ def main():
         stage(outputs[0] / name, args.python_dir)
     if args.native_dir:
         args.native_dir.mkdir(parents=True, exist_ok=True)
-        dest = args.native_dir / name
-        if len(outputs) > 1:
-            subprocess.run(["lipo", "-create", *[p / name for p in outputs], "-output", dest], check=True)
-        else:
-            shutil.copyfile(outputs[0] / name, dest)
+        files = [name]
+        if args.static:
+            files.append("recomp_compression_core.lib" if os.name == "nt" and not args.mingw
+                         else "librecomp_compression_core.a")
+        for filename in files:
+            dest = args.native_dir / filename
+            if len(outputs) > 1:
+                subprocess.run(["lipo", "-create", *[p / filename for p in outputs], "-output", dest], check=True)
+            else:
+                shutil.copyfile(outputs[0] / filename, dest)
         if sys.platform == "darwin":
-            subprocess.run(["install_name_tool", "-id", "@rpath/" + name, dest], check=True)
+            subprocess.run(["install_name_tool", "-id", "@rpath/" + name, args.native_dir / name], check=True)
         if os.name == "nt":
             implib = "librecomp_compression_core.dll.a" if args.mingw else name + ".lib"
             shutil.copyfile(outputs[0] / implib, args.native_dir / implib)
