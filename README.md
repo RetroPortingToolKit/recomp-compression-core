@@ -17,6 +17,21 @@ Run `cargo build --release --locked`. The crate produces a Rust library, static 
 
 For Python tools, run `python tools/stage_python.py <compiled-library> <tools-directory>` during packaging. This stages the binding, the target library and the license together. Python loads the sibling file by absolute path. Players need no compiler or package installer.
 
+### Engine integration
+
+Pin this repository as a submodule. For a native application use
+`add_subdirectory` and link `recomp-compression::core`. Stage
+`$<TARGET_FILE:recomp-compression::core>` and the MIT license when
+packaging. CMake builds the library in Release mode using Cargo. Build on
+the target platform. MinGW needs the x86_64-pc-windows-gnu Rust target.
+For a universal macOS library install both Apple targets before configuring.
+
+For Python preparation tools run
+`python tools/build_decoder.py --target-dir BUILD/cargo --python-dir BUILD/decoder`.
+Put the resulting directory on the tool's import path. Copy its contents to
+the player's Python tools directory only if the player uses Python decoding.
+Both paths use the checked-in lockfile.
+
 ## Contract
 
 Rust callers use `decode(format, input, Options::bounded(limit))` or `validate`. Set `expected` when the archive knows the exact output size. Pass a slice beginning at the header and ending at the physical file limit. A successful result reports the declared size and the number of input bytes consumed including the header. To obtain an absolute end, add the input offset with checked arithmetic. Trailing padding stays outside the consumed count.
