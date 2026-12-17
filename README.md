@@ -49,6 +49,10 @@ Rust callers use `decode(format, input, Options::bounded(limit))` or `validate`.
 
 C callers use `rcc_decode_v1` with `SIZE_MAX` for an unknown expected size. Release successful results with `rcc_release_v1`. The returned memory belongs to the library. Errors leave the result untouched. Validation checks the full stream and returns sizes without allocating an output buffer.
 
+For MIO0 archives with a byte-packed flag stream, C callers can pass
+`RCC_MIO0_BYTE_FLAGS`. This stops flag reads at the first link offset and
+counts only the flag bytes read. The default uses 32-bit flag words.
+
 Python callers import `decode` and a format constant from `recomp_compression`. The function returns a pair of immutable bytes and consumed length. With `validate=True` the first element is the decoded size. Malformed input raises ValueError.
 
 Empty output and matches extending past the declaration are rejected by default. Enable `allow_empty` only for readers that accept an empty stream. The separate `clip_last_match` compatibility option supports legacy discovery readers that stop at the declared size mid-match. It never permits an invalid distance. No operation writes guest memory.

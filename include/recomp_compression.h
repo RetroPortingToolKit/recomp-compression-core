@@ -6,7 +6,9 @@
 extern "C" {
 #endif
 enum rcc_format { RCC_YAZ0=1, RCC_MIO0, RCC_YAY0, RCC_LZ10, RCC_LZ11, RCC_VPK0 };
-enum rcc_flags { RCC_VALIDATE=1, RCC_ALLOW_EMPTY=2, RCC_CLIP_LAST_MATCH=4 };
+enum rcc_flags { RCC_VALIDATE=1, RCC_ALLOW_EMPTY=2, RCC_CLIP_LAST_MATCH=4,
+                 /* MIO0 only: byte flags end at the first link offset. */
+                 RCC_MIO0_BYTE_FLAGS=8 };
 enum rcc_error { RCC_OK=0, RCC_HEADER, RCC_TRUNCATED, RCC_SIZE, RCC_DISTANCE,
                  RCC_OVERRUN, RCC_TREE, RCC_ALLOCATION, RCC_ARGUMENT };
 typedef struct rcc_buffer {

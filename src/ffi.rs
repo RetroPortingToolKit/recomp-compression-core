@@ -29,7 +29,13 @@ pub unsafe extern "C" fn rcc_decode_v1(
         6 => Format::Vpk0,
         _ => return Error::Argument as u32,
     };
-    if input.is_null() || result.is_null() || len > isize::MAX as usize || flags & !7 != 0 {
+    let byte_flags = flags & 8 != 0;
+    if input.is_null()
+        || result.is_null()
+        || len > isize::MAX as usize
+        || flags & !15 != 0
+        || (byte_flags && format != Format::Mio0)
+    {
         return Error::Argument as u32;
     }
     let opts = Options {
@@ -45,6 +51,7 @@ pub unsafe extern "C" fn rcc_decode_v1(
         format,
         data,
         opts,
+        byte_flags,
         if validate { None } else { Some(&mut bytes) },
     ) {
         Err(e) => e as u32,

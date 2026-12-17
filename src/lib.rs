@@ -60,7 +60,7 @@ pub struct Info {
 
 pub fn decode(format: Format, input: &[u8], options: Options) -> Result<Decoded> {
     let mut bytes = Vec::new();
-    let info = walk(format, input, options, Some(&mut bytes))?;
+    let info = walk(format, input, options, false, Some(&mut bytes))?;
     Ok(Decoded {
         bytes,
         consumed: info.consumed,
@@ -69,7 +69,7 @@ pub fn decode(format: Format, input: &[u8], options: Options) -> Result<Decoded>
 }
 /// Parse the entire stream without allocating a decoded buffer.
 pub fn validate(format: Format, input: &[u8], options: Options) -> Result<Info> {
-    walk(format, input, options, None)
+    walk(format, input, options, false, None)
 }
 
 struct Reader<'a> {
@@ -123,7 +123,13 @@ impl Output<'_> {
     }
 }
 
-fn walk(f: Format, data: &[u8], opts: Options, bytes: Option<&mut Vec<u8>>) -> Result<Info> {
+fn walk(
+    f: Format,
+    data: &[u8],
+    opts: Options,
+    byte_flags: bool,
+    bytes: Option<&mut Vec<u8>>,
+) -> Result<Info> {
     use Format::*;
     let mut src = Reader { data, pos: 0 };
     let header = src.take::<4>()?;
@@ -170,7 +176,7 @@ fn walk(f: Format, data: &[u8], opts: Options, bytes: Option<&mut Vec<u8>>) -> R
     }
     let consumed = match f {
         Vpk0 => vpk::unpack(&mut src, &mut out)?,
-        Mio0 | Yay0 => split(f, &mut src, &mut out)?,
+        Mio0 | Yay0 => split(f, &mut src, &mut out, byte_flags)?,
         Yaz0 | Lz10 | Lz11 => {
             if f == Yaz0 {
                 src.take::<8>()?;
@@ -213,7 +219,7 @@ fn walk(f: Format, data: &[u8], opts: Options, bytes: Option<&mut Vec<u8>>) -> R
     })
 }
 
-fn split(f: Format, control: &mut Reader, out: &mut Output) -> Result<usize> {
+fn split(f: Format, control: &mut Reader, out: &mut Output, byte_flags: bool) -> Result<usize> {
     let mut links = Reader {
         data: control.data,
         pos: control.be32()?,
@@ -227,9 +233,18 @@ fn split(f: Format, control: &mut Reader, out: &mut Output) -> Result<usize> {
             return Err(Error::Header);
         }
     }
+    // Some archives store only the flag bytes used, without word padding.
+    // Keep the independent link and literal readers on the full input slice.
+    if byte_flags {
+        control.data = &control.data[..links.pos];
+    }
     while out.count < out.size {
-        let flags = u32::from_be_bytes(control.take()?);
-        for bit in (0..32).rev() {
+        let (flags, width) = if byte_flags {
+            (u32::from(control.byte()?), 8)
+        } else {
+            (u32::from_be_bytes(control.take()?), 32)
+        };
+        for bit in (0..width).rev() {
             if out.count == out.size {
                 break;
             }
