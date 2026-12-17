@@ -14,8 +14,10 @@ Bounded whole-buffer decompression for Rust, C, C++ and Python callers. The crat
 | Saxman | Raw, compressed extent supplied by caller | Zero-filled history and size-terminated pairs. Exclude a final unused byte when required by the loader. |
 | Token LZSS | Parameter and big-endian 24-bit token count minus one | LSB-first literal flags and variable-width big-endian matches |
 | GAM | GAM followed by NUL and a packed size | Complete last token. Use rcc_decode_gam_v1 to retrieve the original size and final descriptor state. |
+| Enigma | Width, attribute mask and two words | Big-endian tile words. The caller adds its tile base. |
+| Nemesis | Big-endian tile count and XOR flag | Packed nibbles with optional row XOR. Stop at the last complete tile. |
 
-For these four formats the returned size and expected length refer to the bytes actually produced. Clipping is unsupported. The limit always bounds the full output.
+For these six formats the returned size and expected length refer to the bytes actually produced. Clipping is unsupported. The limit always bounds the full output.
 
 ## Developer build
 

@@ -53,6 +53,14 @@ pub(super) fn unpack(
             token_lzss(&mut src, &mut out)?;
             None
         }
+        Format::Enigma => {
+            enigma(&mut src, &mut out)?;
+            None
+        }
+        Format::Nemesis => {
+            nemesis(&mut src, &mut out)?;
+            None
+        }
         Format::Gam => Some(gam(&mut src, &mut out)?),
         _ => return Err(Error::Argument),
     };
@@ -204,4 +212,140 @@ fn gam(src: &mut Reader, out: &mut Output) -> Result<super::GamState> {
         size,
         flags: flags as u32 | bit << 16,
     })
+}
+
+// Both tile formats consume a byte at a time, most significant bit first.
+#[derive(Default)]
+struct Bits {
+    byte: u8,
+    left: u8,
+}
+impl Bits {
+    fn take(&mut self, src: &mut Reader, width: u8) -> Result<u16> {
+        let mut value = 0;
+        for _ in 0..width {
+            if self.left == 0 {
+                self.byte = src.byte()?;
+                self.left = 8;
+            }
+            self.left -= 1;
+            value = (value << 1) | ((self.byte >> self.left) & 1) as u16;
+        }
+        Ok(value)
+    }
+}
+
+fn enigma(src: &mut Reader, out: &mut Output) -> Result<()> {
+    let [width, flags] = src.take()?;
+    if width > 11 || flags > 31 {
+        return Err(Error::Header);
+    }
+    let mut inc = u16::from_be_bytes(src.take()?);
+    let common = u16::from_be_bytes(src.take()?);
+    let mut bits = Bits::default();
+    let literal = |b: &mut Bits, r: &mut Reader| -> Result<u16> {
+        let mut value = 0;
+        for bit in (0..5).rev() {
+            if flags & (1 << bit) != 0 {
+                value |= b.take(r, 1)? << (bit + 11);
+            }
+        }
+        Ok(value | b.take(r, width)?)
+    };
+    loop {
+        let kind = if bits.take(src, 1)? == 0 {
+            bits.take(src, 1)?
+        } else {
+            2 + bits.take(src, 2)?
+        };
+        let n = bits.take(src, 4)? as usize + 1;
+        if kind == 5 && n == 16 {
+            return Ok(());
+        }
+        out.room(2 * n)?;
+        let mut word = match kind {
+            0 => inc,
+            1 => common,
+            _ => literal(&mut bits, src)?,
+        };
+        for i in 0..n {
+            let [a, b] = word.to_be_bytes();
+            out.literal(a);
+            out.literal(b);
+            word = match kind {
+                0 | 3 => word.wrapping_add(1),
+                4 => word.wrapping_sub(1),
+                5 if i + 1 < n => literal(&mut bits, src)?,
+                _ => word,
+            };
+        }
+        if kind == 0 {
+            inc = word;
+        }
+    }
+}
+
+fn nemesis(src: &mut Reader, out: &mut Output) -> Result<()> {
+    let header = u16::from_be_bytes(src.take()?);
+    let size = (header as usize & 0x7fff) * 32;
+    if size > out.size {
+        return Err(Error::Size);
+    }
+    let mut palette = 0;
+    let mut table = [[None; 256]; 9];
+    loop {
+        let desc = src.byte()?;
+        if desc == 255 {
+            break;
+        }
+        if desc & 128 != 0 {
+            palette = desc & 15;
+            continue;
+        }
+        let len = (desc & 15) as usize;
+        let code = src.byte()? as usize;
+        if !(1..=8).contains(&len) || code >= 1 << len || table[len][code].is_some() {
+            return Err(Error::Tree);
+        }
+        table[len][code] = Some((desc & 0x70) | palette);
+    }
+    out.room(size)?;
+    let mut bits = Bits::default();
+    let mut high = None;
+    while out.count < size {
+        let mut code = 0;
+        let mut run = None;
+        for (len, row) in table.iter().enumerate().skip(1) {
+            code = code * 2 + bits.take(src, 1)? as usize;
+            if len == 6 && code == 63 {
+                run = Some(bits.take(src, 7)? as u8);
+                break;
+            }
+            if row[code].is_some() {
+                run = row[code];
+                break;
+            }
+        }
+        let run = run.ok_or(Error::Tree)?;
+        let color = run & 15;
+        // Stop at the last complete tile even when a run has spare nibbles.
+        for _ in 0..=(run >> 4) {
+            if let Some(upper) = high.take() {
+                out.literal(upper | color);
+                if out.count == size {
+                    break;
+                }
+            } else {
+                high = Some(color << 4);
+            }
+        }
+    }
+    if header & 0x8000 != 0 {
+        if let Some(buf) = out.bytes.as_mut() {
+            for i in 4..size {
+                buf[i] ^= buf[i - 4];
+            }
+        }
+    }
+    Ok(())
 }
