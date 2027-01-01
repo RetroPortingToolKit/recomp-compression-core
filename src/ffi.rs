@@ -1,5 +1,6 @@
 use super::{Error, Format, Options};
-use std::ptr;
+use alloc::{boxed::Box, vec::Vec};
+use core::ptr;
 
 #[repr(C)]
 pub struct Buffer {
@@ -104,7 +105,7 @@ unsafe fn decode_buffer(
         allow_empty: flags & 2 != 0,
         clip_last_match: flags & 4 != 0,
     };
-    let data = unsafe { std::slice::from_raw_parts(input, len) };
+    let data = unsafe { core::slice::from_raw_parts(input, len) };
     let mut bytes = Vec::new();
     let validate = flags & 1 != 0;
     match super::walk(

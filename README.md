@@ -77,6 +77,16 @@ Empty output and matches extending past the declaration are rejected by default.
 
 Engines own format identification, variant restrictions, address translation, archive integrity, tool staging, cache versions, and all hardware effects. Use the engine's existing streaming or BIOS implementation for interruptible jobs, timed bus transfers and register changes. Encoding and in-place patch planning remain with the caller.
 
+## Switch static library
+
+Install the Rust target with `rustup target add aarch64-unknown-none`.
+When configuring with devkitPro Switch.cmake, set
+`RECOMP_COMPRESSION_BUILD_STATIC=ON` before adding this directory and link
+`recomp-compression::static`. The optimized archive uses the same C entry
+points and codecs with allocation provided by newlib. The final application
+links with devkitA64. Build Python decoder tools separately with the native
+host toolchain.
+
 ## Provenance
 
 Original Rust implementation of the six stream formats. Format behavior was checked against the n64llr transform and discovery readers, the GameCube REL and handheld readers, the DS whole-asset service, Wii original-program preparation and the Tomba 2 VPK reader. No game data is required to build the library.

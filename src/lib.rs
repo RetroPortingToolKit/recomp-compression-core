@@ -1,4 +1,11 @@
 //! Whole-buffer decoders. Offsets in the result are relative to the input slice.
+#![cfg_attr(all(target_os = "none", target_arch = "aarch64"), no_std)]
+
+extern crate alloc;
+use alloc::vec::Vec;
+
+#[cfg(all(target_os = "none", target_arch = "aarch64"))]
+mod switch;
 mod ffi;
 mod streams;
 mod vpk;
@@ -33,7 +40,7 @@ pub enum Error {
     Allocation,
     Argument,
 }
-type Result<T> = std::result::Result<T, Error>;
+type Result<T> = core::result::Result<T, Error>;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Options {
