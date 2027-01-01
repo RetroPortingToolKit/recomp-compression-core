@@ -1,5 +1,6 @@
 //! Streams whose decoded extent is known only after walking their tokens.
 use super::{Error, Format, Info, Options, Output, Reader, Result};
+use alloc::vec::Vec;
 
 impl Output<'_> {
     // Grow only when a complete token fits. Validation walks the same bounds.

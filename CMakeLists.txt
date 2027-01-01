@@ -24,6 +24,27 @@ elseif(APPLE)
 endif()
 
 option(RECOMP_COMPRESSION_BUILD_STATIC "Expose the native static library" OFF)
+if(NINTENDO_SWITCH AND RECOMP_COMPRESSION_BUILD_STATIC)
+  # Use the freestanding ARM64 target. libnx/newlib supplies the C runtime
+  # when the consumer links the final NRO with devkitA64.
+  find_program(_cargo cargo REQUIRED)
+  set(_cargo_dir "${CMAKE_CURRENT_BINARY_DIR}/cargo")
+  set(_archive "${_cargo_dir}/aarch64-unknown-none/release/librecomp_compression_core.a")
+  add_custom_command(OUTPUT "${_archive}"
+    COMMAND "${_cargo}" rustc --release --locked --lib --crate-type staticlib
+            --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
+            --target-dir "${_cargo_dir}" --target aarch64-unknown-none
+            -- -C panic=abort -C relocation-model=pic
+    DEPENDS Cargo.toml Cargo.lock src/lib.rs src/vpk.rs src/streams.rs src/ffi.rs src/switch.rs
+    VERBATIM)
+  add_custom_target(recomp_compression_build DEPENDS "${_archive}")
+  add_library(recomp-compression::static STATIC IMPORTED GLOBAL)
+  set_target_properties(recomp-compression::static PROPERTIES
+    IMPORTED_LOCATION "${_archive}"
+    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  add_dependencies(recomp-compression::static recomp_compression_build)
+  return()
+endif()
 if(ANDROID AND RECOMP_COMPRESSION_BUILD_STATIC)
   # The Android linker belongs to the game build. Never link a host Rust
   # archive or require a host-loadable DLL for the target ABI.
