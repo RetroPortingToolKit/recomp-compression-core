@@ -34,8 +34,10 @@ if(NINTENDO_SWITCH AND RECOMP_COMPRESSION_BUILD_STATIC)
     COMMAND "${_cargo}" rustc --release --locked --lib --crate-type staticlib
             --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
             --target-dir "${_cargo_dir}" --target aarch64-unknown-none
-            -- -C panic=abort -C relocation-model=pic
-    DEPENDS Cargo.toml Cargo.lock src/lib.rs src/vpk.rs src/streams.rs src/ffi.rs src/switch.rs
+            # Re-emit alloc and core as PIC too. The distributed bare-metal
+            # libraries use absolute pointers in read-only sections.
+            -- -C panic=abort -C relocation-model=pic -C embed-bitcode=yes -C lto=fat -C codegen-units=1
+    DEPENDS CMakeLists.txt Cargo.toml Cargo.lock src/lib.rs src/vpk.rs src/streams.rs src/ffi.rs src/switch.rs
     VERBATIM)
   add_custom_target(recomp_compression_build DEPENDS "${_archive}")
   add_library(recomp-compression::static STATIC IMPORTED GLOBAL)
